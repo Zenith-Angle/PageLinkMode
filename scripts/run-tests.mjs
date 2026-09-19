@@ -12,6 +12,7 @@ const testEntries = [
   "src/content/forms.test.ts",
   "src/manifest.test.ts",
   "src/lib/navigation.test.ts",
+  "src/lib/pagination.test.ts",
   "src/lib/navigable-link.test.ts",
   "src/lib/popup-context.test.ts",
   "src/lib/runtime-messaging.test.ts",

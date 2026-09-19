@@ -1,8 +1,85 @@
-import { chromium, type BrowserContext, type CDPSession, type Locator, type Page } from "@playwright/test";
-import path from "node:path";
-import { test, expect } from "./extension.fixture";
+import { type BrowserContext, type CDPSession, type Locator, type Page } from "@playwright/test";
+import { test, expect, launchExtensionContext } from "./extension.fixture";
 
 const FIXTURE = "http://127.0.0.1:4173";
+
+test("Pixiv 实际无标签 SVG 分页在深入档与页码一致，最广档仍遵守配置", async ({ context, extensionId }) => {
+  const control = await context.newPage();
+  await control.goto(`chrome-extension://${extensionId}/src/options.html`);
+  await send(control, { type: "plm:apply-preset", presetId: "deep" });
+  const source = await context.newPage();
+  const url = `${FIXTURE}/pixiv-pagination.html`;
+  for (const selector of ['nav a:has(span):has-text("2")', 'nav a[aria-disabled="false"]']) {
+    await source.goto(url);
+    await waitForContentReady(control, url);
+    await clearDebugRecords(control);
+    const count = context.pages().length;
+    await source.locator(selector).click();
+    await expect(source).toHaveURL(`${url}?p=2`);
+    expect(context.pages()).toHaveLength(count);
+    const record = await waitForDebugRecord(control, (item) => item.targetUrl === `${url}?p=2`);
+    expect(record.category).toBe("link-pagination");
+    await source.goBack();
+    await expect(source).toHaveURL(url);
+  }
+  await send(control, { type: "plm:apply-preset", presetId: "widest" });
+  await source.reload();
+  await waitForContentReady(control, url);
+  const opened = await openPageFrom(context, () => source.locator('nav a[aria-disabled="false"]').click());
+  await expect(opened).toHaveURL(`${url}?p=2`);
+  await expect(source).toHaveURL(url);
+  await opened.close();
+});
+
+test("分页兼容矩阵：页码和下一页同页跳转，内容入口不误判", async ({ context, extensionId }) => {
+  test.setTimeout(120_000);
+  const control = await context.newPage();
+  await control.goto(`chrome-extension://${extensionId}/src/options.html`);
+  await send(control, { type: "plm:set-global-category-rule", category: "link-pagination", rule: "same-tab" });
+  for (const category of ["link-content-sequence", "link-site-root", "link-same-origin", "link-cross-site"]) {
+    await send(control, { type: "plm:set-global-category-rule", category, rule: "new-tab" });
+  }
+  const source = await context.newPage();
+  const sourceUrl = `${FIXTURE}/pagination.html?page=1`;
+  for (const id of ["number", "decorated", "english", "label", "image", "cursor", "traditional", "japanese",
+    "spaced", "icon", "localized-container", "opaque", "title", "labelledby", "first", "param", "plain-next", "scripted", "blank", "dynamic", "shadow-next"]) {
+    await source.goto(sourceUrl);
+    await waitForContentReady(control, sourceUrl);
+    await clearDebugRecords(control);
+    const target = await source.locator(`#${id}`).evaluate((element) => (element as HTMLAnchorElement).href);
+    const pageCount = context.pages().length;
+    await source.locator(`#${id}`).click();
+    await expect(source, id).toHaveURL(target);
+    const record = await waitForDebugRecord(control, (item) => item.targetUrl === target);
+    expect(record.category, id).toBe("link-pagination");
+    expect(context.pages(), id).toHaveLength(pageCount);
+    await source.goBack();
+    await expect(source).toHaveURL(sourceUrl);
+  }
+  await source.goto(sourceUrl);
+  await waitForContentReady(control, sourceUrl);
+  await source.locator("#spa").click();
+  await expect(source.locator("#spa-state")).toHaveText("SPA updated");
+  await expect(source).toHaveURL(`${FIXTURE}/pagination.html?page=2`);
+  await source.goto(sourceUrl);
+  await waitForContentReady(control, sourceUrl);
+  const other = await openPageFrom(context, () => source.locator("#script-other").click());
+  await expect(other).toHaveURL(`${FIXTURE}/destination.html?from=other`);
+  await expect(source).toHaveURL(sourceUrl);
+  await other.close();
+  for (const id of ["content", "chapter", "next-product", "numeric-product", "external"]) {
+    await source.goto(sourceUrl);
+    await waitForContentReady(control, sourceUrl);
+    await clearDebugRecords(control);
+    const target = await source.locator(`#${id}`).evaluate((element) => (element as HTMLAnchorElement).href);
+    const opened = await openPageFrom(context, () => source.locator(`#${id}`).click());
+    await expect(source).toHaveURL(sourceUrl);
+    const record = await waitForDebugRecord(control, (item) => item.targetUrl === target);
+    expect(record.category, id).not.toBe("link-pagination");
+    if (id === "chapter") expect(record.category).toBe("link-content-sequence");
+    await opened.close();
+  }
+});
 
 type DebugRecord = {
   targetUrl: string;
@@ -818,11 +895,11 @@ test("Popup 显示当前命中来源并实时应用预设，提供站点和页�
   expect(await popup.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await popup.screenshot({ path: testInfo.outputPath("popup-fixed-360.png"), fullPage: true });
 
-  const siteOptionsPromise = context.waitForEvent("page", {
-    predicate: (page) => page.url().includes(`chrome-extension://${extensionId}/src/options.html`),
-  });
+  // Chrome may emit `page` while it still has about:blank; validate after navigation.
+  const siteOptionsPromise = context.waitForEvent("page");
   await popup.getByRole("button", { name: "站点规则" }).click();
   const siteOptions = await siteOptionsPromise;
+  await siteOptions.waitForURL(`chrome-extension://${extensionId}/src/options.html?**`);
   const siteDeepLink = new URL(siteOptions.url());
   expect(siteDeepLink.searchParams.get("view")).toBe("personal");
   expect(siteDeepLink.searchParams.get("scope")).toBe("site");
@@ -836,11 +913,10 @@ test("Popup 显示当前命中来源并实时应用预设，提供站点和页�
     await chrome.tabs.update(tab.id, { active: true });
   }, sourceUrl);
   await pagePopup.goto(`chrome-extension://${extensionId}/src/popup.html`);
-  const pageOptionsPromise = context.waitForEvent("page", {
-    predicate: (page) => page.url().includes(`chrome-extension://${extensionId}/src/options.html`) && page !== siteOptions,
-  });
+  const pageOptionsPromise = context.waitForEvent("page");
   await pagePopup.getByRole("button", { name: "页面规则" }).click();
   const pageOptions = await pageOptionsPromise;
+  await pageOptions.waitForURL(`chrome-extension://${extensionId}/src/options.html?**`);
   const pageDeepLink = new URL(pageOptions.url());
   expect(pageDeepLink.searchParams.get("scope")).toBe("page");
   expect(pageDeepLink.searchParams.get("page")).toBe(sourceUrl);
@@ -1132,16 +1208,8 @@ test("同作用域首条命中且页面规则优先于站点规则", async ({ co
 });
 
 test("持久化 Chromium 重新加载扩展后继续使用本地配置", async ({}, testInfo) => {
-  const extensionPath = path.resolve(process.cwd(), "dist");
   const profilePath = testInfo.outputPath("reload-profile");
-  const launch = () => chromium.launchPersistentContext(profilePath, {
-    channel: "chromium",
-    headless: true,
-    args: [
-      `--disable-extensions-except=${extensionPath}`,
-      `--load-extension=${extensionPath}`,
-    ],
-  });
+  const launch = () => launchExtensionContext(profilePath);
 
   const firstContext = await launch();
   const firstExtensionId = await getExtensionId(firstContext);

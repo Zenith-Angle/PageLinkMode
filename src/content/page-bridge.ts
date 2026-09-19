@@ -1,13 +1,26 @@
 import { classifyWindowOpen, resolveNavigationDecision } from "../lib/navigation";
-import type { BridgeWindowOpenMessage, NavigationDecision, PageBridgeConfig } from "../lib/types";
+import type { BridgeWindowOpenMessage, NavigationDecision, PageBridgeConfig, NavigableLinkElement } from "../lib/types";
+import { getClosestAnchor } from "./dom";
 
 (() => {
   const originalOpen = window.open.bind(window);
   const patchedFlag = "__pagelinkmode_open_patched__";
   let config: PageBridgeConfig | null = null;
+  let activation: { anchor: NavigableLinkElement | null; modified: boolean } | null = null;
 
   if ((window as typeof window & Record<string, boolean>)[patchedFlag]) return;
   (window as typeof window & Record<string, boolean>)[patchedFlag] = true;
+
+  window.addEventListener("click", (event) => {
+    if (!event.isTrusted) return;
+    const current = {
+      anchor: getClosestAnchor(event.target, event.composedPath()),
+      modified: event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey,
+    };
+    activation = current;
+    // A task boundary clears correlation without leaking it into a later click.
+    setTimeout(() => { if (activation === current) activation = null; }, 0);
+  }, true);
 
   window.addEventListener("message", (event: MessageEvent<BridgeConfigMessage>) => {
     if (event.source === window && event.data?.source === "pagelinkmode-content" && event.data.type === "bridge-config") {
@@ -21,8 +34,9 @@ import type { BridgeWindowOpenMessage, NavigationDecision, PageBridgeConfig } fr
     if (!resolvedUrl) return originalOpen(url, target, features);
 
     const userActive = navigator.userActivation?.isActive === true;
-    const facts = classifyWindowOpen(resolvedUrl, target, features, config.pageUrl, {
-      userIntent: userActive ? "script-active" : "script-passive",
+    const facts = classifyWindowOpen(resolvedUrl, target, features, window.location.href, {
+      userIntent: activation?.modified ? "modified" : userActive ? "script-active" : "script-passive",
+      navigationAnchor: activation?.anchor ?? undefined,
     });
     const decision = resolveNavigationDecision(facts, config);
 

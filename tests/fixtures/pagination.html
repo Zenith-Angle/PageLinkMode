@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>Pagination compatibility</title>
+<style>body{font:18px sans-serif}section{margin:16px}a{margin:12px;display:inline-block}svg{width:24px;height:24px}</style>
+<h1>分页兼容性验收</h1>
+<section><a id="number" href="?page=2">2</a></section>
+<section><a id="decorated" href="?page=2">下一页 ›</a></section>
+<section><a id="english" href="?page=2">Next page →</a></section>
+<section><a id="label" aria-label="Go to next page" href="?page=2"><svg><path d="M2 2L14 12L2 22"/></svg></a></section>
+<section><a id="image" href="?page=2"><img alt="下一页" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Ctext y='20'%3E%3E%3C/text%3E%3C/svg%3E"></a></section>
+<section><a id="cursor" href="?after=opaque-token">下一页</a></section>
+<section><a id="traditional" href="?page=2">下一頁 »</a></section>
+<section><a id="japanese" href="?page=2">次のページ</a></section>
+<section><a id="spaced" href="?page=2">下 一 页</a></section>
+<section class="ant-pagination"><a id="icon" href="?after=opaque-token"><svg><path d="M2 2L14 12L2 22"/></svg></a></section>
+<section aria-label="分页"><a id="localized-container" href="?cursor=abc">›</a></section>
+<section><a id="opaque" href="/destination.html?continuation=abc">下一页</a></section>
+<section><a id="title" title="Next page" href="?page=2">Continue</a></section>
+<section><span id="next-label">下一页</span><a id="labelledby" aria-labelledby="next-label" href="?page=2">➜</a></section>
+<section class="pagination"><a id="first" href="/">首页</a></section>
+<section><a id="param" href="?page_index=2">›</a></section>
+<section><a id="plain-next" href="?page=2">Next</a></section>
+<section><a id="scripted" href="?page=2" onclick="event.preventDefault();window.open(this.href)">下一页 ›</a></section>
+<section class="pagination"><a id="blank" target="_blank" href="?page=2">下一页</a></section>
+<section class="pagination"><a id="content" href="/destination.html">How pagination works</a></section>
+<article><a id="chapter" rel="next" href="/destination.html">下一章</a></article>
+<section><a id="next-product" href="/destination.html">Next</a></section>
+<section><a id="numeric-product" href="/destination.html?page=2">2</a></section>
+<section class="pagination"><a id="external" href="http://localhost:4173/destination.html?page=2">下一页</a></section>
+<section><a id="spa" href="?page=2" onclick="event.preventDefault();history.pushState({},'',this.href);document.getElementById('spa-state').textContent='SPA updated'">下一页 ›</a><span id="spa-state"></span></section>
+<section><a id="script-other" href="?page=2" onclick="event.preventDefault();window.open('/destination.html?from=other')">下一页</a></section>
+<section><a id="dynamic-host"></a></section>
+<script>
+  const host=document.getElementById('dynamic-host');
+  host.outerHTML='<a id="dynamic" href="?page=2">下一页 →</a>';
+  const shadowHost=document.createElement('section');document.body.append(shadowHost);
+  shadowHost.attachShadow({mode:'open'}).innerHTML='<span id="shadow-label">下一页</span><a id="shadow-next" aria-labelledby="shadow-label" href="?page=2">➜</a>';
+</script>
+</html>
+

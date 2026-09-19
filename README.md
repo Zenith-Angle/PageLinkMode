@@ -11,7 +11,7 @@
 
 [![Repository](https://img.shields.io/badge/repository-PageLinkMode-181717?logo=github)](https://github.com/Zenith-Angle/PageLinkMode)
 [![Language](https://img.shields.io/badge/language-TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Release](https://img.shields.io/badge/release-v0.6.2-0969DA)](https://github.com/Zenith-Angle/PageLinkMode/releases)
+[![Release](https://img.shields.io/badge/release-v0.6.3-0969DA)](https://github.com/Zenith-Angle/PageLinkMode/releases)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-MV3-4285F4)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
 [![License](https://img.shields.io/badge/license-MIT-2ea043)](https://github.com/Zenith-Angle/PageLinkMode/blob/main/LICENSE)
 
@@ -21,7 +21,15 @@
 
 ## 当前状态
 
-当前版本为 `0.6.2`。配置 schema v4、生产构建、扩展 E2E、稳定版 Chrome 主链路、包体扫描与 `dist`/ZIP 一致性均已完成验收。
+当前版本为 `0.6.3`，配置继续使用 schema v4。
+
+本次修复分页识别：综合链接自身文案、箭头、ARIA 名称、图片替代文字、分页容器和前后 URL 的集合身份，覆盖带装饰的上下页、繁体/常见多语言标签、游标分页、静态分页及 hash 路由。分页条中的首页优先归为集合分页，明确的上一篇/下一章仍属于顺序阅读。点击分页链接后在同一事件任务中通过 `window.open` 打开相同目标，也沿用集合分页设置；SPA 自己处理的同页更新保持原生执行。
+
+Pixiv 搜索结果的无文字 SVG 下一页箭头现可归为集合分页；在「深入」档与数字页码一样保留网站原生同页跳转，不需要改为最广档或添加站点特例。回归夹具来自 2026-09-19 公开插画列表的实际分页 DOM，已在独立 Chrome 中加载扩展验证；未替代用户登录会话中的安装版本验收。
+
+希望翻页始终留在当前标签页时，将「集合分页」设为「本页打开」。原有页面/站点整体规则和个性化规则仍按原优先级生效。纯脚本按钮、延迟异步打开、跨源分页和缺乏语义的自定义控件不能保证识别，需结合具体站点调试；本次没有修改旧配置或全局预设。
+
+开发验收可运行 `npm run verify`。若本机 Playwright Chromium 无法启动，可在 PowerShell 中设置 `$env:PLM_TEST_BROWSER='chrome'` 后运行，使用独立 Chrome 测试配置和 CDP 加载扩展，不操作日常浏览器会话。
 
 PageLinkMode 的核心模型已经由旧的“12 类 + 接管范围门禁”升级为：
 

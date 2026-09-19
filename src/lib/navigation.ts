@@ -192,7 +192,7 @@ export function classifyWindowOpen(
   target: string | undefined,
   features: string | undefined,
   currentUrl?: string,
-  options: NavigationFactOptions = {},
+  options: NavigationFactOptions & { navigationAnchor?: NavigableLinkElement } = {},
 ): NavigationFacts {
   const sourceUrl = options.sourceUrl ?? currentUrl ?? getRuntimePageUrl();
   const targetUrl = url.toString();
@@ -220,6 +220,15 @@ export function classifyWindowOpen(
     nativeTarget,
     userIntent,
   });
+
+  // Only inherit pagination from the same synchronous, ordinary link activation.
+  // A URL alone cannot distinguish a pager from unrelated script navigation.
+  if (capability.canRewrite && options.navigationAnchor && userIntent === "script-active") {
+    const anchorFacts = classifyAnchorNavigation(options.navigationAnchor, sourceUrl);
+    if (anchorFacts.capability.canRewrite && anchorFacts.targetUrl === targetUrl && anchorFacts.semantics.includes("pagination")) {
+      semantics.push("pagination");
+    }
+  }
 
   return {
     trigger: "window.open",
@@ -428,6 +437,7 @@ function categoryForFacts(facts: NavigationFacts): NavigationCategory {
   if (facts.trigger === "window.open") {
     if (facts.semantics.includes("popup")) return "open-popup-named";
     if (hasAnySemantic(facts, "auth-account", "payment-checkout")) return "open-auth-payment";
+    if (facts.semantics.includes("pagination")) return "link-pagination";
     if (facts.semantics.includes("image-gallery")) return "open-image-gallery";
     if (hasAnySemantic(facts, "document", "media")) return "open-document-media";
     return relationCategory(facts.relation, "open");
@@ -435,11 +445,11 @@ function categoryForFacts(facts: NavigationFacts): NavigationCategory {
 
   if (facts.semantics.includes("payment-checkout")) return "link-payment-checkout";
   if (facts.semantics.includes("auth-account")) return "link-auth-account";
-  if (facts.semantics.includes("site-root")) return "link-site-root";
   if (facts.semantics.includes("forum-facet")) return "link-forum-facet";
   if (facts.semantics.includes("forum-navigation")) return "link-forum-navigation";
   if (facts.semantics.includes("pagination")) return "link-pagination";
   if (facts.semantics.includes("content-sequence")) return "link-content-sequence";
+  if (facts.semantics.includes("site-root")) return "link-site-root";
   if (facts.semantics.includes("search-filter")) return "link-search-filter";
   if (facts.semantics.includes("image-gallery")) return "link-image-gallery";
   if (facts.semantics.includes("document")) return "link-document";
@@ -496,7 +506,7 @@ function classifyAnchorSemantics(
   add("forum-facet", isLikelyForumFacetNavigation(anchor));
   add("forum-navigation", isLikelyForumNavigation(anchor));
   add("content-sequence", isLikelyContentSequenceNavigation(anchor));
-  add("pagination", isLikelyPaginationNavigation(anchor, targetUrl));
+  add("pagination", isLikelyPaginationNavigation(anchor, targetUrl, currentUrl));
   add("search-filter", isLikelySearchFilterNavigation(anchor, targetUrl));
   add("image-gallery", isLikelyImageViewerNavigation(anchor, targetUrl));
   add("document", isLikelyDocumentUrl(targetUrl));

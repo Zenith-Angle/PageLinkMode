@@ -1,19 +1,8 @@
 import { parseUrl } from "./url";
 import type { NavigableLinkElement } from "./types";
 
-const PAGINATION_CONTAINER_SELECTORS = [
-  ".pagination",
-  ".pager",
-  ".page-numbers",
-  "[class*='pagination' i]",
-  "[class*='pager' i]",
-  "[class*='page-numbers' i]",
-  "[data-pagination]",
-  "[data-testid*='pagination' i]",
-  "[aria-label*='pagination' i]",
-  "[aria-label*='page navigation' i]",
-].join(", ");
-const PAGINATION_KEYWORD_HINTS = /(?:pagination|pager|page-numbers|上一页|下一页|前一页|后一页|首页|尾页|prev|next|previous|first|last)/i;
+import { PAGINATION_CONTAINER_SELECTORS, hasExplicitContentSequenceLabel, isPaginationNavigation } from "./pagination";
+
 // Discourse uses ordinary anchors for both content entries and local timeline/facet navigation.
 // Keep these signals narrow so topic titles remain list-detail links while the forum's own
 // category, tag and post-position controls stay in the current browsing context.
@@ -53,7 +42,6 @@ const DIRECT_IMAGE_PATH_HINTS = /\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)(?:$|[
 const DOCUMENT_PATH_HINTS = /\.(?:csv|docx?|epub|md|od[pt]|pdf|pptx?|rtf|txt|xlsx?)(?:$|[?#])/i;
 const MEDIA_PATH_HINTS = /\.(?:aac|flac|m4a|m4v|mkv|mov|mp3|mp4|mpeg|oga|ogg|ogv|opus|wav|webm)(?:$|[?#])/i;
 const SEARCH_HINTS = /(?:search|query|filter|facet|sort|keyword|搜索|筛选|过滤|排序)/i;
-const CONTENT_SEQUENCE_HINTS = /(?:上一篇|下一篇|上一章|下一章|上一节|下一节|previous article|next article|previous chapter|next chapter)/i;
 const LIST_DETAIL_HINTS = /(?:card|item|entry|result|feed|list|article|post|topic|thread|detail|卡片|列表|详情|文章|帖子)/i;
 const FRONTEND_ACTION_HINTS = /(?:收藏|取消收藏|加入收藏|移出收藏|添加收藏|移除收藏|点赞|取消点赞|关注|取消关注|订阅|取消订阅|bookmark|favorite|like|follow|subscribe)/i;
 const FRONTEND_ACTION_TEXT = /^(?:收藏|取消收藏|加入收藏|移出收藏|添加收藏|移除收藏|点赞|取消点赞|关注|取消关注|订阅|取消订阅|bookmark(?:ed)?|favorite|favourite|like(?:d)?|follow(?:ing)?|subscribe(?:d)?)$/i;
@@ -146,29 +134,9 @@ export function getFrontendActionControlSignal(
 export function isLikelyPaginationNavigation(
   anchor: NavigableLinkElement,
   targetUrl: string,
+  currentUrl: string,
 ): boolean {
-  const contextHints = getContextHints(anchor);
-  const text = normalizeText(anchor.textContent ?? "");
-  const relHint = /\b(?:prev|next)\b/i.test(anchor.rel);
-  const containerHint =
-    anchor.closest(PAGINATION_CONTAINER_SELECTORS) !== null ||
-    PAGINATION_KEYWORD_HINTS.test(contextHints);
-  const textHint = isPaginationText(text);
-  const urlHint = isPaginationUrl(targetUrl);
-
-  if (relHint) {
-    return true;
-  }
-
-  if (containerHint && (textHint || urlHint)) {
-    return true;
-  }
-
-  if (textHint && urlHint) {
-    return true;
-  }
-
-  return containerHint && isNavigationContainer(anchor) && urlHint && hasPaginationArrowIcon(anchor);
+  return isPaginationNavigation(anchor, targetUrl, currentUrl);
 }
 
 export function isLikelyImageViewerNavigation(
@@ -234,8 +202,7 @@ export function isLikelyListDetailNavigation(anchor: NavigableLinkElement): bool
 }
 
 export function isLikelyContentSequenceNavigation(anchor: NavigableLinkElement): boolean {
-  const hints = getElementHints(anchor);
-  if (CONTENT_SEQUENCE_HINTS.test(hints)) {
+  if (hasExplicitContentSequenceLabel(anchor)) {
     return true;
   }
 
@@ -317,69 +284,6 @@ function getElementHints(anchor: Element): string {
     )
     .join(" ")
     .trim();
-}
-
-function getContextHints(anchor: NavigableLinkElement): string {
-  const elements = [anchor, anchor.parentElement, anchor.closest("nav, [data-testid], [aria-label], [title], [role]")]
-    .filter((value): value is Element => value instanceof Element);
-
-  return elements
-    .map((element) =>
-      [
-        element.getAttribute("aria-label") ?? "",
-        element.getAttribute("title") ?? "",
-        element.getAttribute("data-testid") ?? "",
-        element.id,
-        element.className,
-      ].join(" "),
-    )
-    .join(" ")
-    .trim();
-}
-
-function hasPaginationArrowIcon(anchor: NavigableLinkElement): boolean {
-  return anchor.querySelector("svg") !== null || /^[<>«»‹›]+$/.test(normalizeText(anchor.textContent ?? ""));
-}
-
-function isPaginationText(text: string): boolean {
-  return /^\d{1,4}$/.test(text) || /^(?:上一页|下一页|前一页|后一页|首页|尾页|prev|next|previous|first|last|[<>«»‹›]+)$/i.test(text);
-}
-
-function isPaginationUrl(rawUrl: string): boolean {
-  const parsed = parseUrl(rawUrl);
-  if (parsed === null) {
-    return false;
-  }
-
-  const paginationQueryKeys = new Set([
-    "page",
-    "p",
-    "pg",
-    "pn",
-    "pageno",
-    "pagenum",
-    "pageindex",
-    "paged",
-    "start",
-    "offset",
-  ]);
-  const hasPaginationQuery = [...parsed.searchParams.entries()].some(
-    ([key, value]) => paginationQueryKeys.has(key.toLowerCase()) && /^\d+$/.test(value.trim()),
-  );
-
-  if (hasPaginationQuery || /\/page\/\d+(?:\/|$)/i.test(parsed.pathname)) {
-    return true;
-  }
-
-  // 兼容静态生成器和早期论坛常见的 list_2.htm、forum-2-1.html 一类翻页地址。
-  const filename = parsed.pathname.split("/").pop() ?? "";
-  return /^(?:list|index|page|forum|forumdisplay|thread|topic)[_-]\d+(?:[-_]\d+)*\.(?:s?html?|php|asp|aspx|jsp)$/i.test(
-    filename,
-  );
-}
-
-function isNavigationContainer(anchor: NavigableLinkElement): boolean {
-  return anchor.closest("nav, [role='navigation']") !== null;
 }
 
 function isDirectImageUrl(rawUrl: string): boolean {
