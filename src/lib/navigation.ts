@@ -39,6 +39,7 @@ import { isHardNativeCategory } from "./navigation-categories";
 import { findMatchingPersonalRule } from "./personal-rules";
 import { getNavigableHref, getNavigableTarget } from "./navigable-link";
 import { parseUrl } from "./url";
+import { isDisabledNavigationControl, isPaginationFormNavigation, isPaginationScriptNavigation, resolveControlHref } from "./pagination";
 
 const AUTH_HOST_LABELS = new Set(["account", "accounts", "auth", "auth0", "idp", "login", "oauth", "signin", "sso"]);
 const PAYMENT_HOST_LABELS = new Set(["alipay", "billing", "checkout", "pay", "payment", "payments", "paypal", "stripe", "wechatpay"]);
@@ -62,7 +63,7 @@ const POPUP_FEATURE_NAMES = new Set([
   "height", "innerheight", "innerwidth", "left", "location", "menubar", "outerheight", "outerwidth", "resizable",
   "screenx", "screeny", "scrollbars", "status", "toolbar", "top", "width",
 ]);
-const HARD_REL_TOKENS = new Set(["opener", "noopener", "noreferrer"]);
+const HARD_REL_TOKENS = new Set(["opener"]);
 const ELEMENT_ATTRIBUTE_LIMIT = 64;
 
 export interface NavigationFactOptions {
@@ -106,6 +107,7 @@ export function classifyAnchorNavigation(
     userIntent,
     elementAttributes: attributes,
     frontendActionReason,
+    disabledControl: isDisabledNavigationControl(anchor),
   });
 
   return {
@@ -145,9 +147,11 @@ export function classifyFormNavigation(
   const sensitiveSemantic = classifySensitiveUrl(targetUrl) ?? classifySensitiveElement(form);
   const semantics: NavigationSemantic[] = sensitiveSemantic
     ? [sensitiveSemantic]
-    : method === "GET" && isLikelySearchForm(form)
-      ? ["search-filter"]
-      : ["unknown"];
+    : method === "GET" && isPaginationFormNavigation(form, submitter, targetUrl, sourceUrl)
+      ? ["pagination"]
+      : method === "GET" && isLikelySearchForm(form)
+        ? ["search-filter"]
+        : ["unknown"];
   const attributes = collectElementAttributes(form);
   const protocol = parseUrl(targetUrl)?.protocol ?? "";
   const relation = classifyNavigationRelation(sourceUrl, targetUrl);
@@ -192,7 +196,7 @@ export function classifyWindowOpen(
   target: string | undefined,
   features: string | undefined,
   currentUrl?: string,
-  options: NavigationFactOptions & { navigationAnchor?: NavigableLinkElement } = {},
+  options: NavigationFactOptions & { navigationAnchor?: NavigableLinkElement; navigationControl?: Element } = {},
 ): NavigationFacts {
   const sourceUrl = options.sourceUrl ?? currentUrl ?? getRuntimePageUrl();
   const targetUrl = url.toString();
@@ -221,12 +225,14 @@ export function classifyWindowOpen(
     userIntent,
   });
 
-  // Only inherit pagination from the same synchronous, ordinary link activation.
-  // A URL alone cannot distinguish a pager from unrelated script navigation.
-  if (capability.canRewrite && options.navigationAnchor && userIntent === "script-active") {
-    const anchorFacts = classifyAnchorNavigation(options.navigationAnchor, sourceUrl);
-    if (anchorFacts.capability.canRewrite && anchorFacts.targetUrl === targetUrl && anchorFacts.semantics.includes("pagination")) {
+  const control = options.navigationControl ?? options.navigationAnchor;
+  if (capability.canRewrite && control && userIntent === "script-active") {
+    const anchorFacts = resolveControlHref(control) && /^(?:a|area)$/.test(control.localName)
+      ? classifyAnchorNavigation(control as NavigableLinkElement, sourceUrl) : null;
+    if ((!anchorFacts || anchorFacts.capability.canRewrite) && isPaginationScriptNavigation(control, targetUrl, sourceUrl)) {
       semantics.push("pagination");
+    } else if (anchorFacts?.capability.canRewrite && anchorFacts.targetUrl === targetUrl && anchorFacts.semantics.includes("content-sequence")) {
+      semantics.push("content-sequence");
     }
   }
 
@@ -431,6 +437,7 @@ function categoryForFacts(facts: NavigationFacts): NavigationCategory {
   if (facts.trigger === "form") {
     if (hasAnySemantic(facts, "auth-account", "payment-checkout")) return "form-auth-payment";
     if (facts.formMethod !== "GET") return "form-non-get";
+    if (facts.semantics.includes("pagination")) return "link-pagination";
     return facts.semantics.includes("search-filter") ? "form-search-get" : "form-general-get";
   }
 
@@ -438,6 +445,7 @@ function categoryForFacts(facts: NavigationFacts): NavigationCategory {
     if (facts.semantics.includes("popup")) return "open-popup-named";
     if (hasAnySemantic(facts, "auth-account", "payment-checkout")) return "open-auth-payment";
     if (facts.semantics.includes("pagination")) return "link-pagination";
+    if (facts.semantics.includes("content-sequence")) return "link-content-sequence";
     if (facts.semantics.includes("image-gallery")) return "open-image-gallery";
     if (hasAnySemantic(facts, "document", "media")) return "open-document-media";
     return relationCategory(facts.relation, "open");
@@ -465,6 +473,7 @@ function parentCategoryForFacts(
   facts: NavigationFacts,
   category: NavigationCategory,
 ): NavigationCategory | undefined {
+  if (facts.trigger === "form" && category === "link-pagination") return "form-general-get";
   if (facts.trigger === "anchor" && !category.startsWith("link-same-" ) && category !== "link-cross-site") {
     return relationCategory(facts.relation, "link");
   }
@@ -528,6 +537,7 @@ function buildCapability(input: {
   formMethod?: string;
   elementAttributes?: Record<string, string>;
   frontendActionReason?: string | null;
+  disabledControl?: boolean;
 }): NavigationCapability {
   const blockers: string[] = [];
   const hardBlock = (reason: string) => {
@@ -547,6 +557,7 @@ function buildCapability(input: {
     hardBlock("frontend-action-control");
   }
   if (input.userIntent === "modified" || input.userIntent === "middle") hardBlock("explicit-user-intent");
+  if (input.disabledControl) hardBlock("disabled-control");
   if (input.userIntent === "script-passive") hardBlock("script-without-user-activation");
   if (isSpecialNativeTarget(input.nativeTarget)) hardBlock("special-or-named-target");
   if (input.semantics.includes("popup")) hardBlock("popup-window-semantics");
@@ -556,7 +567,6 @@ function buildCapability(input: {
   if ("download" in attributes) hardBlock("download-attribute");
   if (attributes.ping) hardBlock("ping-attribution");
   if ("attributionsrc" in attributes) hardBlock("attribution-source");
-  if (attributes.referrerpolicy?.trim()) hardBlock("referrer-policy");
   if ((attributes.rel ?? "").split(/\s+/).some((token) => HARD_REL_TOKENS.has(token.toLowerCase()))) {
     hardBlock("special-rel-semantics");
   }

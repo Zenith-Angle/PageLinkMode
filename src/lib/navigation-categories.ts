@@ -72,6 +72,8 @@ function withActions(
 export function createPresetCategoryRules(preset: Exclude<BasicPresetId, "custom">): CategoryRuleMap {
   const precise = withActions(nativeRules(), {
     "link-same-origin": "new-tab",
+    "link-pagination": "same-tab",
+    "link-content-sequence": "same-tab",
   });
   if (preset === "precise") {
     return precise;
@@ -111,9 +113,7 @@ export function createPresetCategoryRules(preset: Exclude<BasicPresetId, "custom
   }
 
   return withActions(deep, {
-    // 翻页和顺序阅读会显著改变网站原生浏览节奏，只在最高档打开新标签。
-    "link-pagination": "new-tab",
-    "link-content-sequence": "new-tab",
+    // 扩大覆盖范围不应改变翻页和顺序阅读的标签方向。
     "link-forum-navigation": "new-tab",
     "open-same-origin": "new-tab",
     "open-same-site": "new-tab",

@@ -514,9 +514,8 @@ test("命名弹窗、无用户激活和修饰键属于不可解锁硬限制", ()
   assert.equal(resolveNavigationDecision(modified, context).resolvedBy, "capability");
 });
 
-test("非空 referrerpolicy 和空 attributionsrc 属性都属于链接硬限制", () => {
+test("空 attributionsrc 属性仍属于链接硬限制", () => {
   const cases: Array<[Record<string, string>, string]> = [
-    [{ referrerpolicy: "no-referrer" }, "referrer-policy"],
     [{ attributionsrc: "" }, "attribution-source"],
   ];
 
@@ -561,10 +560,7 @@ test("外部协议、特殊属性和 frame 目标在风险授权后仍保持原�
       [{ download: "" }, "download-attribute"],
       [{ ping: "https://tracker.example/p" }, "ping-attribution"],
       [{ attributionsrc: "" }, "attribution-source"],
-      [{ rel: "noopener" }, "special-rel-semantics"],
-      [{ rel: "noreferrer" }, "special-rel-semantics"],
       [{ rel: "opener" }, "special-rel-semantics"],
-      [{ referrerpolicy: "origin" }, "referrer-policy"],
     ] as Array<[Record<string, string>, string]>).map(([attributes, blocker]) => ({
       name: blocker,
       facts: classifyAnchorNavigation(

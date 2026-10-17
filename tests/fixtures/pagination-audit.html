@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>Cross-architecture pagination audit</title>
+<style>body{font:18px sans-serif}section{margin:20px}a,button{margin:8px}svg,i{display:inline-block;width:20px;height:20px}i::before{content:'›'}</style>
+<h1>跨架构分页回归</h1>
+<!-- Native target discrepancy: independent of the site/framework. -->
+<section><a id="number" href="?page=2">2</a><a id="native-next" href="?page=2" target="_blank">下一页</a></section>
+<section><a id="secure-next" href="?page=2" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">下一页</a></section>
+<!-- CSS-font / empty icon links, including unlabelled pagination groups. -->
+<section class="pagination"><a id="font-next" href="?page=2"><i class="icon-chevron-right"></i></a></section>
+<section><a href="?page=2&tracking=number">2</a><a href="?page=3&tracking=number">3</a><a id="sibling-next" href="?page=2&tracking=next"><i></i></a></section>
+<section class="pagination"><a id="labelled-number" aria-label="Go to page 2" href="?page=2">2</a></section>
+<section><a id="more" href="?page=2">Load more results</a></section>
+<section><a id="older" href="?page=2">Older posts</a></section>
+<section><a id="last" href="?page=last">Last page</a></section>
+<!-- MUI / Element / custom script buttons have no usable anchor href. -->
+<section class="MuiPagination-root"><button id="button-next" aria-label="Go to next page" onclick="window.open('?page=2')"><svg><path d="M0 0L10 10L0 20"/></svg></button></section>
+<section class="el-pagination"><button id="async-next" aria-label="Next page" onclick="setTimeout(()=>window.open('?page=2'),40)">›</button></section>
+<section class="pagination"><a id="placeholder-next" href="javascript:void(0)" onclick="window.open('?page=2')">Next</a></section>
+<section><a id="decorated-script" href="?page=2" onclick="event.preventDefault();window.open('?page=2&tracking=handler')">下一页</a></section>
+<section><a id="script-other" href="?page=2" onclick="event.preventDefault();window.open('destination.html?from=unrelated')">下一页</a></section>
+<section><button id="button-other" aria-label="Next page" onclick="window.open('destination.html?from=unrelated')">›</button></section>
+<section><button id="base-open" onclick="window.open('destination.html')">Open relative destination</button></section>
+<section><a id="chapter" href="destination.html?chapter=2" target="_blank">下一章</a></section>
+<section><a id="article" href="destination.html?article=2">Read the next generation guide</a></section>
+<section class="pagination"><a id="inside-content" href="destination.html">Pagination tutorial</a></section>
+<section class="pagination"><a id="next-product" href="destination.html?product=2">Next product</a></section>
+<section><a id="spa-next" href="?page=2" onclick="event.preventDefault();history.pushState({},'',this.href);document.querySelector('#state').textContent='updated'">下一页</a><output id="state"></output></section>
+<section class="pagination"><button id="ajax-next" onclick="document.querySelector('#state').textContent='updated'">Next</button></section>
+<section><a id="download-next" href="download.txt" download>下一页</a></section>
+<section><a id="named-next" href="?page=2" target="reader">下一页</a></section>
+<section><a id="disabled-next" href="?page=2" aria-disabled="true" onclick="event.preventDefault()">下一页</a></section>
+<form id="pager-form" class="pagination" method="get" target="_blank"><input type="hidden" name="page" value="2"><button id="form-next">下一页</button></form>
+<form method="post" action="destination.html" target="_blank"><button id="post-next">下一页</button></form>
+<section class="pagination"><button id="popup-next" onclick="window.open('?page=2','report','width=400,height=400')">Next page</button></section>
+<section class="pagination"><button id="expired-next" onclick="setTimeout(()=>window.open('?page=2'),1200)">Next page</button></section>
+<section class="pagination"><button id="interrupted-next" onclick="setTimeout(()=>window.open('?page=2'),600)">Next page</button><button id="unrelated-action">Settings</button></section>
+<script>
+  let formdataEvents=0;
+  document.querySelector('#pager-form').addEventListener('formdata',event=>event.formData.set('formdataCount',String(++formdataEvents)));
+  const host=document.createElement('section');document.body.append(host);
+  host.attachShadow({mode:'open'}).innerHTML='<div class="pagination"><button id="shadow-button" aria-label="Next page">›</button></div>';
+  host.shadowRoot.querySelector('button').onclick=()=>window.open('?page=2');
+</script>
+</html>

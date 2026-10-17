@@ -39,11 +39,11 @@ import { getHostname, isSupportedPageUrl, normalizePageUrl } from "./lib/url";
 type WorkspaceView = "basic" | "sites" | "personal" | "debug" | "pages" | "backup";
 
 const PRESETS: Array<{ id: Exclude<BasicPresetId, "custom">; label: string; description: string }> = [
-  { id: "precise", label: "精准", description: "仅普通同源内容" },
+  { id: "precise", label: "精准", description: "同源内容新页，翻页留在本页" },
   { id: "content", label: "内容", description: "加入常用内容入口" },
   { id: "broad", label: "适中", description: "覆盖多数日常浏览（推荐）" },
   { id: "deep", label: "深入", description: "加入筛选、相册和 GET 表单" },
-  { id: "widest", label: "最广", description: "加入翻页和脚本打开" },
+  { id: "widest", label: "最广", description: "加入普通脚本打开，翻页仍在本页" },
 ];
 
 const GROUPS: Array<{ id: NavigationCategoryGroup; label: string }> = [

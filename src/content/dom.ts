@@ -1,5 +1,10 @@
 import type { NavigableLinkElement } from "../lib/types";
 
+export function getNavigationControl(target: EventTarget | null, composedPath: EventTarget[] = []): Element | null {
+  const element = findClosestElement(composedPath) ?? toElement(target);
+  return element?.closest("a, area, button, input[type='button'], input[type='submit'], [role='button'], [role='link'], [tabindex], [onclick]") ?? null;
+}
+
 export function getClosestAnchor(
   target: EventTarget | null,
   composedPath: EventTarget[] = [],

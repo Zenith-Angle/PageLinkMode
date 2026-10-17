@@ -3,7 +3,7 @@ import { test, expect, launchExtensionContext } from "./extension.fixture";
 
 const FIXTURE = "http://127.0.0.1:4173";
 
-test("Pixiv 实际无标签 SVG 分页在深入档与页码一致，最广档仍遵守配置", async ({ context, extensionId }) => {
+test("Pixiv 实际无标签 SVG 分页与页码一致，显式新标签规则仍生效", async ({ context, extensionId }) => {
   const control = await context.newPage();
   await control.goto(`chrome-extension://${extensionId}/src/options.html`);
   await send(control, { type: "plm:apply-preset", presetId: "deep" });
@@ -22,7 +22,7 @@ test("Pixiv 实际无标签 SVG 分页在深入档与页码一致，最广档仍
     await source.goBack();
     await expect(source).toHaveURL(url);
   }
-  await send(control, { type: "plm:apply-preset", presetId: "widest" });
+  await send(control, { type: "plm:set-global-category-rule", category: "link-pagination", rule: "new-tab" });
   await source.reload();
   await waitForContentReady(control, url);
   const opened = await openPageFrom(context, () => source.locator('nav a[aria-disabled="false"]').click());

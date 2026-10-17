@@ -448,7 +448,23 @@ async function updateState(updater: (state: ExtensionState) => ExtensionState): 
 }
 
 function normalizePersistedState(value: Record<string, unknown>): ExtensionState {
-  return parseV4State(value, false);
+  const state = parseV4State(value, false);
+  // Upgrade only an exact shipped preset. Custom/imported choices and all site,
+  // page and personal overrides retain their meaning.
+  const storedPreset = value.presetId;
+  if (SELECTABLE_PRESET_IDS.includes(storedPreset as Exclude<BasicPresetId, "custom">)) {
+    const preset = storedPreset as Exclude<BasicPresetId, "custom">;
+    const current = createPresetCategoryRules(preset);
+    const previous = {
+      ...current,
+      "link-pagination": preset === "widest" ? "new-tab" as const : "preserve-native" as const,
+      "link-content-sequence": preset === "widest" ? "new-tab" as const : "preserve-native" as const,
+    };
+    if (isSameCategoryRules(state.globalCategoryRules, previous)) {
+      return { ...state, presetId: preset, globalCategoryRules: current };
+    }
+  }
+  return state;
 }
 
 function parseV4State(

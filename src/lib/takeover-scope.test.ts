@@ -62,10 +62,10 @@ test("五档预设按日常使用频率递增，适中档作为新安装默认�
     return NAVIGATION_CATEGORY_ORDER.filter((category) => rules[category] !== "preserve-native").length;
   });
 
-  assert.deepEqual(activeCounts, [1, 6, 10, 16, 23]);
+  assert.deepEqual(activeCounts, [3, 8, 12, 18, 23]);
 });
 
-test("适中档覆盖多数日常浏览，但翻页和上一篇下一篇保持网站原生", () => {
+test("适中档覆盖多数日常浏览，翻页和上一篇下一篇留在本页", () => {
   const rules = createPresetCategoryRules("broad");
   const expected: Partial<Record<NavigationCategory, string>> = {
     "link-same-origin": "new-tab",
@@ -79,8 +79,8 @@ test("适中档覆盖多数日常浏览，但翻页和上一篇下一篇保持�
     "link-list-detail": "new-tab",
     "link-document": "new-tab",
     "link-media": "new-tab",
-    "link-pagination": "preserve-native",
-    "link-content-sequence": "preserve-native",
+    "link-pagination": "same-tab",
+    "link-content-sequence": "same-tab",
   };
 
   for (const [category, action] of Object.entries(expected)) {
@@ -94,16 +94,20 @@ test("论坛时间轴按预设逐级开放，最广档才改为新标签", () =>
   assert.equal(createPresetCategoryRules("widest")["link-forum-navigation"], "new-tab");
 });
 
-test("翻页、上一篇下一篇和普通脚本打开只在最广档接管", () => {
+test("所有预设保持翻页和顺序阅读方向，普通脚本打开只在最广档接管", () => {
   const restrictedCategories: NavigationCategory[] = [
-    "link-pagination",
-    "link-content-sequence",
     "open-same-origin",
     "open-same-site",
     "open-cross-site",
     "open-image-gallery",
     "open-document-media",
   ];
+
+  for (const preset of PRESET_ORDER) {
+    const rules = createPresetCategoryRules(preset);
+    assert.equal(rules["link-pagination"], "same-tab");
+    assert.equal(rules["link-content-sequence"], "same-tab");
+  }
 
   for (const preset of PRESET_ORDER.slice(0, -1)) {
     const rules = createPresetCategoryRules(preset);

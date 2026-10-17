@@ -9,11 +9,11 @@ export interface TakeoverScopeDefinition {
 
 export const DEFAULT_TAKEOVER_SCOPE_LEVEL: TakeoverScopeLevel = 2;
 export const TAKEOVER_SCOPE_LEVELS: TakeoverScopeDefinition[] = [
-  { level: 0, label: "精准", shortDescription: "仅普通同源内容" },
+  { level: 0, label: "精准", shortDescription: "同源内容新页，翻页留在本页" },
   { level: 1, label: "内容", shortDescription: "加入常用内容入口" },
   { level: 2, label: "适中", shortDescription: "覆盖多数日常浏览" },
   { level: 3, label: "深入", shortDescription: "加入筛选、相册和 GET 表单" },
-  { level: 4, label: "最广", shortDescription: "加入翻页和脚本打开" },
+  { level: 4, label: "最广", shortDescription: "加入普通脚本打开，翻页仍在本页" },
 ];
 
 export function isTakeoverScopeLevel(value: unknown): value is TakeoverScopeLevel {

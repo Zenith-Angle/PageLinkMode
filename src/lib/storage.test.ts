@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import type { ExtensionState, PersonalRule } from "./types";
+import { createPresetCategoryRules } from "./navigation-categories";
 import {
   createConfigurationBackup,
   createDefaultState,
@@ -19,9 +20,46 @@ test("新安装使用 schema v4 和适中预设", () => {
   assert.equal(state.schemaVersion, 4);
   assert.equal(state.presetId, "broad");
   assert.equal(state.globalCategoryRules["link-list-detail"], "new-tab");
-  assert.equal(state.globalCategoryRules["link-pagination"], "preserve-native");
+  assert.equal(state.globalCategoryRules["link-pagination"], "same-tab");
   assert.deepEqual(state.personalRules, []);
   assert.equal("globalMode" in state, false);
+});
+
+test("完整旧内置预设自动修正翻页方向，保留站点和页面例外", async () => {
+  for (const presetId of ["precise", "content", "broad", "deep", "widest"] as const) {
+    const oldRules = {
+      ...createPresetCategoryRules(presetId),
+      "link-pagination": presetId === "widest" ? "new-tab" as const : "preserve-native" as const,
+      "link-content-sequence": presetId === "widest" ? "new-tab" as const : "preserve-native" as const,
+    };
+    const localData = { ...createDefaultState(), presetId, globalCategoryRules: oldRules,
+      siteCategoryRules: { "example.com": { "link-pagination": "new-tab" as const } },
+      pageRules: { "https://example.com/": "preserve-native" as const } };
+    installChromeStorageMock(localData, {});
+    const result = await ensureState();
+    assert.equal(result.presetId, presetId);
+    assert.deepEqual(result.globalCategoryRules, createPresetCategoryRules(presetId));
+    assert.deepEqual(result.siteCategoryRules, localData.siteCategoryRules);
+    assert.deepEqual(result.pageRules, localData.pageRules);
+    assert.deepEqual(await readState(), result);
+    assert.deepEqual(localData.globalCategoryRules, result.globalCategoryRules);
+  }
+});
+
+test("自定义、部分改动和显式导入的旧分页选择不被预设修复覆盖", async () => {
+  const oldRules = { ...createDefaultState().globalCategoryRules,
+    "link-pagination": "preserve-native" as const, "link-content-sequence": "preserve-native" as const };
+  for (const state of [
+    { ...createDefaultState(), presetId: "custom" as const, globalCategoryRules: oldRules },
+    { ...createDefaultState(), globalCategoryRules: { ...oldRules, "link-document": "same-tab" as const } },
+  ]) {
+    installChromeStorageMock({ ...state }, {});
+    assert.deepEqual((await readState()).globalCategoryRules, state.globalCategoryRules);
+  }
+  installChromeStorageMock({}, {});
+  const imported = await replaceState({ ...createDefaultState(), globalCategoryRules: oldRules });
+  assert.equal(imported.presetId, "custom");
+  assert.deepEqual((await readState()).globalCategoryRules, oldRules);
 });
 
 test("空 local 和空 Sync 的真正新安装直接写入适中默认状态", async () => {

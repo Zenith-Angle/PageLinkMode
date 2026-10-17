@@ -156,7 +156,7 @@ function handleAnchorEvent(event: MouseEvent, capture: boolean): void {
     return;
   }
   takeOverAnchorNavigation(event);
-  void navigateAnchor(facts.targetUrl, decision).then((actualDecision) => {
+  void navigateAnchor(facts.targetUrl, decision, anchor).then((actualDecision) => {
     recordDecision(facts, actualDecision);
   });
 }
@@ -192,7 +192,25 @@ function resolveNavigationAnchor(event: MouseEvent): NavigableLinkElement | null
   return rowAnchor;
 }
 
-async function navigateAnchor(href: string, decision: NavigationDecision): Promise<NavigationDecision> {
+async function navigateAnchor(href: string, decision: NavigationDecision, source: NavigableLinkElement): Promise<NavigationDecision> {
+  // Native link activation preserves referrer/privacy semantics that location.assign
+  // and tabs.create cannot reproduce. The detached link has no website handlers.
+  if (source.hasAttribute("referrerpolicy") || /\b(?:noopener|noreferrer)\b/i.test(source.getAttribute("rel") ?? "")) {
+    try {
+      const link = source.ownerDocument.createElement("a");
+      link.href = href;
+      link.target = decision.disposition === "same-tab" ? "_self" : "_blank";
+      for (const name of ["rel", "referrerpolicy"]) {
+        if (source.hasAttribute(name)) link.setAttribute(name, source.getAttribute(name)!);
+      }
+      link.click();
+      return decision;
+    } catch {
+      return applyNavigationExecutionOutcome(decision, {
+        applied: false, disposition: decision.nativeDisposition, bypassReason: "native-link-navigation-failed",
+      });
+    }
+  }
   if (decision.disposition === "same-tab") {
     try {
       window.location.assign(href);
